@@ -1,6 +1,7 @@
 import { Component } from '@angular/core';
 import { CrudTableConfig } from '../../../models/crud-table-config.model';
 import { CrudTable } from '../../../shared/components/crud-table/crud-table';
+import { tr } from '@faker-js/faker';
 
 @Component({
   selector: 'app-item-management',
@@ -44,21 +45,18 @@ export class ItemManagement {
         label: 'Brand',
         type: 'select',
         distinct: true,
-        searchable: true,
         editable: true,
       },
       {
         field: 'model',
         label: 'Model',
         type: 'text',
-        searchable: true,
         editable: true,
       },
       {
         field: 'serialNumber',
         label: 'Serial Number',
         type: 'text',
-        searchable: true,
         editable: true,
       },
 
@@ -81,7 +79,6 @@ export class ItemManagement {
         field: 'macAddress',
         label: 'MAC Address',
         type: 'text',
-        searchable: true,
         editable: true,
       },
 
@@ -93,7 +90,6 @@ export class ItemManagement {
         label: 'Condition',
         type: 'select',
         distinct: true,
-        searchable: true,
         editable: true,
       },
       {
@@ -101,7 +97,6 @@ export class ItemManagement {
         label: 'Status',
         type: 'select',
         distinct: true,
-        searchable: true,
         editable: true,
       },
       {
@@ -120,7 +115,6 @@ export class ItemManagement {
         label: 'Area Code',
         type: 'select',
         distinct: true,
-        searchable: true,
         editable: true,
       },
       {
@@ -133,8 +127,9 @@ export class ItemManagement {
       {
         field: 'floor',
         label: 'Floor',
-        type: 'number',
+        type: 'select',
         searchable: true,
+        distinct: true,
         editable: true,
       },
       {
@@ -148,7 +143,6 @@ export class ItemManagement {
         label: 'Call Center Account',
         type: 'select',
         distinct: true,
-        searchable: true,
         editable: true,
       },
 
@@ -159,7 +153,6 @@ export class ItemManagement {
         field: 'assignedTo',
         label: 'Assigned To (Employee)',
         type: 'text',
-        searchable: true,
         editable: true,
       },
       {
@@ -191,7 +184,6 @@ export class ItemManagement {
         field: 'purchaseOrder',
         label: 'PO Number',
         type: 'text',
-        searchable: true,
         editable: true,
       },
       {

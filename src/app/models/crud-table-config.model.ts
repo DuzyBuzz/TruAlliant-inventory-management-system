@@ -34,13 +34,19 @@ export interface CrudColumn {
    * 🔥 Flexible editable dropdown
    * - ONLY for type: 'select'
    * - Autocomplete suggestions are DISTINCT values
-   *   from the same column
+   *   from the same column (page-limited)
    * - User can type new values
    */
   distinct?: boolean;
 
   /** Default value for new row */
   defaultValue?: any;
+
+  /** 🔥 NUMBER OPTIONS */
+  decimal?: boolean;        // allow decimals
+  min?: number;
+  max?: number;
+  step?: number;            // e.g. 0.01
 
   /**
    * 🔐 Hidden / secret field options

@@ -12,6 +12,7 @@ import {
   doc,
   updateDoc,
   deleteDoc,
+  QueryConstraint,
   QueryDocumentSnapshot,
 } from '@angular/fire/firestore';
 import { from, Observable } from 'rxjs';
@@ -22,7 +23,12 @@ export class GenericCrudService {
 
   constructor(private firestore: Firestore) {}
 
-  /** 🔥 CURSOR-BASED FETCH WITH DATE RANGE SUPPORT */
+  /**
+   * 🔥 Cursor-based fetch (Firestore-safe)
+   * - server-side pagination
+   * - exact-match filters only
+   * - date range support
+   */
   fetchWithCursor(
     resource: string,
     options: {
@@ -31,30 +37,30 @@ export class GenericCrudService {
       sortDir?: 'asc' | 'desc';
       filters?: Record<string, any>;
       dateFromField?: string;
-      dateFromValue?: Date;
+      dateFromValue?: string; // ISO string recommended
       dateToField?: string;
-      dateToValue?: Date;
+      dateToValue?: string;   // ISO string recommended
       cursor?: QueryDocumentSnapshot<any> | null;
     }
   ): Observable<{ items: any[]; lastDoc: QueryDocumentSnapshot<any> | null }> {
 
-    const constraints: any[] = [];
+    const constraints: QueryConstraint[] = [];
 
-    // Sorting (REQUIRED for cursor pagination)
+    /** SORT (required for cursor pagination) */
     if (options.sortField) {
-      constraints.push(orderBy(options.sortField, options.sortDir || 'asc'));
+      constraints.push(orderBy(options.sortField, options.sortDir ?? 'asc'));
     }
 
-    // Text filters (exact match)
+    /** EXACT-MATCH FILTERS ONLY */
     if (options.filters) {
-      Object.entries(options.filters).forEach(([key, value]) => {
+      Object.entries(options.filters).forEach(([field, value]) => {
         if (value !== null && value !== undefined && value !== '') {
-          constraints.push(where(key, '==', value));
+          constraints.push(where(field, '==', value));
         }
       });
     }
 
-    // Date range filters
+    /** DATE RANGE (Firestore-friendly) */
     if (options.dateFromField && options.dateFromValue) {
       constraints.push(
         where(options.dateFromField, '>=', options.dateFromValue)
@@ -67,12 +73,12 @@ export class GenericCrudService {
       );
     }
 
-    // Cursor
+    /** CURSOR */
     if (options.cursor) {
       constraints.push(startAfter(options.cursor));
     }
 
-    // Page size
+    /** PAGE SIZE */
     constraints.push(limit(options.pageSize));
 
     const colRef = collection(this.firestore, resource);
@@ -80,9 +86,9 @@ export class GenericCrudService {
 
     return from(getDocs(q)).pipe(
       map(snapshot => {
-        const items = snapshot.docs.map(d => ({
-          id: d.id,
-          ...(d.data() as any),
+        const items = snapshot.docs.map(doc => ({
+          id: doc.id,
+          ...doc.data(),
         }));
 
         const lastDoc =
@@ -104,18 +110,13 @@ export class GenericCrudService {
     );
   }
 
-  update(resource: string, id: string, data: any): Observable<any> {
+  update(resource: string, id: string, data: any): Observable<void> {
     const docRef = doc(this.firestore, resource, id);
-    return from(updateDoc(docRef, data)).pipe(
-      map(() => ({ id, ...data }))
-    );
+    return from(updateDoc(docRef, data));
   }
 
-  delete(resource: string, id: string): Observable<any> {
+  delete(resource: string, id: string): Observable<void> {
     const docRef = doc(this.firestore, resource, id);
-    return from(deleteDoc(docRef)).pipe(
-      map(() => ({ id }))
-    );
+    return from(deleteDoc(docRef));
   }
 }
-

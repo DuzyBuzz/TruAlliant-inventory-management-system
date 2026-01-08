@@ -1,84 +1,57 @@
 import { Component, Input, Output, EventEmitter } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { AlertComponent } from '../alert/alert.component';
 
 @Component({
   selector: 'app-delete-confirmation-modal',
   standalone: true,
-  imports: [CommonModule, AlertComponent],
+  imports: [CommonModule],
   template: `
- <!-- Overlay -->
-<div
-  *ngIf="isOpen"
-  class="
-    fixed inset-0 z-50
-    flex items-center justify-center
-    bg-black/50 backdrop-blur-sm
-  "
->
-  <!-- Modal box -->
-  <div
-    class="
-      bg-white rounded-xl shadow-2xl
-      w-full max-w-md
-      p-6
-      transform transition-all
-      scale-100
-    "
-  >
-    <!-- Title -->
-    <h3 class="text-lg font-bold text-slate-800 mb-2">
-      Confirm Deletion
-    </h3>
-
-    <!-- Message -->
-    <p class="text-sm text-slate-600 mb-6">
-      Are you sure you want to delete
-      <span class="font-semibold text-slate-800">
-        "{{ itemLabel }}"
-      </span
-      >?
-      This action cannot be undone.
-    </p>
-
-    <!-- Actions -->
-    <div class="flex justify-end gap-3">
-      <button
+    <div *ngIf="isOpen" class="fixed inset-0 z-50 flex items-center justify-center">
+      <!-- Backdrop: blur + darken -->
+      <div
+        class="absolute inset-0 bg-black/40 backdrop-blur-sm"
         (click)="cancelDelete.emit()"
-        class="crud-btn-secondary"
-      >
-        Cancel
-      </button>
+      ></div>
 
-      <button
-        (click)="confirmDelete.emit()"
-        class="crud-btn-delete text-white bg-red-500 p-2 rounded-lg"
-      >
-        Delete
-      </button>
+      <!-- Modal box -->
+      <div class="relative z-10 w-full max-w-md rounded-xl bg-white p-6 shadow-xl">
+        <h3 class="text-lg font-semibold text-slate-900">Confirm Deletion</h3>
+
+        <p class="mt-3 text-sm text-slate-600">
+          Are you sure you want to delete
+          This action cannot be undone.
+        </p>
+
+        <div class="mt-6 flex justify-end gap-3">
+          <button
+            type="button"
+            (click)="cancelDelete.emit()"
+            class="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus:outline-none focus:ring-1 focus:ring-slate-300"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            (click)="confirmDelete.emit()"
+            class="rounded-md bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500"
+          >
+            Delete
+          </button>
+        </div>
+      </div>
     </div>
-  </div>
-</div>
-
   `,
-  styles: [`
-    :host {
-      display: contents;
-    }
-  `]
+  styles: [
+    `
+      :host { display: contents; }
+    `
+  ]
 })
 export class DeleteConfirmationModal {
   @Input() isOpen = false;
   @Input() itemLabel: string | null = null;
-  
+
   @Output() confirmDelete = new EventEmitter<void>();
   @Output() cancelDelete = new EventEmitter<void>();
-
-  confirm(): void {
-    this.confirmDelete.emit();
-  }
-
-  cancel(): void {
-    this.cancelDelete.emit();
-  }
 }

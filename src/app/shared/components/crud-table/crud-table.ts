@@ -1,23 +1,43 @@
-import { Component, Input, OnInit } from '@angular/core';
+import {
+  Component,
+  Input,
+  OnDestroy,
+  OnInit,
+  ViewChild,
+  ElementRef,
+  AfterViewInit,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Subject, Subscription } from 'rxjs';
+import { debounceTime } from 'rxjs/operators';
 import { CrudTableConfig } from '../../../models/crud-table-config.model';
 import { GenericCrudService } from '../../../services/generic-crud/generic-crud.service';
 import { QueryDocumentSnapshot } from '@angular/fire/firestore';
 import { DeleteConfirmationModal } from './delete-confirmation-modal';
+import { ResizeColumnDirective } from '../../../directives/resize-column.directive';
 
 @Component({
   selector: 'app-crud-table',
   standalone: true,
-  imports: [CommonModule, FormsModule, DeleteConfirmationModal],
+  imports: [CommonModule, FormsModule, DeleteConfirmationModal, ResizeColumnDirective],
   templateUrl: './crud-table.html',
-  styleUrls: ['./crud-table.scss']
 })
-export class CrudTable implements OnInit {
-
+export class CrudTable implements OnInit, AfterViewInit, OnDestroy {
   @Input({ required: true }) config!: CrudTableConfig;
 
+  // Scrollbar elements
+  @ViewChild('tableScroller', { static: false }) tableScroller!: ElementRef<HTMLDivElement>;
+  @ViewChild('topScrollbar', { static: false }) topScrollbar!: ElementRef<HTMLDivElement>;
+  @ViewChild('tableEl', { static: false }) tableEl!: ElementRef<HTMLTableElement>;
+
+  tableScrollWidth = 0;
+  private resizeObserver?: ResizeObserver;
+  private syncing = false;
+
+  // raw page data from server
   data: any[] = [];
+  // data after client-side column search filtering
   filteredData: any[] = [];
 
   editingRow: any | null = null;
@@ -27,7 +47,7 @@ export class CrudTable implements OnInit {
   /* ===========================
    * CURSOR PAGINATION
    * =========================== */
-  pageSize = 10;
+  pageSize = 1000;
   pageCursors: (QueryDocumentSnapshot<any> | null)[] = [null];
   currentPageIndex = 0;
   hasNextPage = false;
@@ -38,13 +58,13 @@ export class CrudTable implements OnInit {
    * =========================== */
   filters: Record<string, any> = {};
   columnSearches: Record<string, string> = {};
-  dateFromValue: Date | null = null;
-  dateToValue: Date | null = null;
+  dateFromValue: string | null = null;
+  dateToValue: string | null = null;
   sortField?: string;
   sortDir: 'asc' | 'desc' = 'asc';
 
   /* ===========================
-   * DISTINCT DROPDOWNS
+   * DISTINCT DROPDOWNS (page-limited)
    * =========================== */
   distinctOptions: Record<string, string[]> = {};
   private revealed: Record<string, boolean> = {};
@@ -55,19 +75,108 @@ export class CrudTable implements OnInit {
   showDeleteConfirmation = false;
   deleteTargetRow: any | null = null;
 
+  /* ===========================
+   * SEARCH DEBOUNCE
+   * =========================== */
+  private searchSubject = new Subject<void>();
+  private searchSub?: Subscription;
+
   constructor(private crud: GenericCrudService) {
-    this.pageSize = this.config?.pageSize || 10;
+    // don't touch config here
   }
 
   ngOnInit() {
     if (this.config?.pageSize) {
       this.pageSize = this.config.pageSize;
     }
+
+    // debounce client-side search to avoid UI thrash on typing
+    this.searchSub = this.searchSubject.pipe(debounceTime(220)).subscribe(() => {
+      this.applyClientFilters();
+      // update width because filtered content may change cell widths
+      setTimeout(() => this.updateScrollWidth());
+    });
+
     this.load();
   }
 
+  ngAfterViewInit() {
+    // Observe layout changes of the table so top scrollbar width is always correct
+    if (typeof ResizeObserver !== 'undefined' && this.tableEl) {
+      this.resizeObserver = new ResizeObserver(() => {
+        // table width changed (columns resized / content changed)
+        this.updateScrollWidth();
+      });
+
+      // delay attach until tableEl exists
+      setTimeout(() => {
+        if (this.tableEl && this.resizeObserver) {
+          try {
+            this.resizeObserver.observe(this.tableEl.nativeElement);
+          } catch (e) {
+            // ignore if observe fails for any reason
+          }
+        }
+      });
+    }
+
+    // initial calculation (small timeout to allow DOM render)
+    setTimeout(() => this.updateScrollWidth());
+  }
+
+  ngOnDestroy() {
+    this.searchSub?.unsubscribe();
+    if (this.resizeObserver && this.tableEl) {
+      try {
+        this.resizeObserver.unobserve(this.tableEl.nativeElement);
+      } catch {}
+      this.resizeObserver.disconnect();
+    }
+  }
+
   /* ===========================
-   * LOAD DATA WITH PAGINATION
+   * SCROLLBAR SYNC HELPERS
+   * =========================== */
+  syncScroll(sourceRef: HTMLElement | ElementRef, targetRef: HTMLElement | ElementRef) {
+    // Accept either ElementRef or HTMLElement
+    const sourceEl = (sourceRef as any).nativeElement ? (sourceRef as any).nativeElement : sourceRef;
+    const targetEl = (targetRef as any).nativeElement ? (targetRef as any).nativeElement : targetRef;
+
+    if (!sourceEl || !targetEl) return;
+    if (this.syncing) return;
+
+    this.syncing = true;
+    targetEl.scrollLeft = sourceEl.scrollLeft;
+
+    // release lock next frame
+    requestAnimationFrame(() => {
+      this.syncing = false;
+    });
+  }
+
+  updateScrollWidth() {
+    // measure the actual table width, not the container
+    if (!this.tableEl || !this.tableEl.nativeElement) return;
+    try {
+      this.tableScrollWidth = Math.max(0, this.tableEl.nativeElement.scrollWidth || this.tableEl.nativeElement.offsetWidth || 0);
+      // if top scrollbar exists, keep them aligned (in case scrollLeft is out of range)
+      if (this.tableScroller && this.tableScroller.nativeElement && this.topScrollbar && this.topScrollbar.nativeElement) {
+        // ensure topScrollbar scrollLeft is valid
+        const maxScroll = this.tableScrollWidth - this.tableScroller.nativeElement.clientWidth;
+        if (this.topScrollbar.nativeElement.scrollLeft > maxScroll) {
+          this.topScrollbar.nativeElement.scrollLeft = Math.max(0, maxScroll);
+        }
+        if (this.tableScroller.nativeElement.scrollLeft > maxScroll) {
+          this.tableScroller.nativeElement.scrollLeft = Math.max(0, maxScroll);
+        }
+      }
+    } catch (e) {
+      // ignore measurement errors on some browsers
+    }
+  }
+
+  /* ===========================
+   * LOAD DATA WITH PAGINATION (server)
    * =========================== */
   load() {
     const cursor = this.pageCursors[this.currentPageIndex];
@@ -83,15 +192,23 @@ export class CrudTable implements OnInit {
       dateToValue: this.dateToValue || undefined,
       cursor,
     }).subscribe(res => {
-      this.data = res.items;
-      this.filteredData = this.data;
+      // server returned a page
+      this.data = res.items || [];
       this.hasNextPage = !!res.lastDoc;
 
+      // push cursor for next page only when we don't already have it
       if (res.lastDoc && this.pageCursors.length === this.currentPageIndex + 1) {
         this.pageCursors.push(res.lastDoc);
       }
 
+      // build the page-limited distinct dropdown options
       this.buildDistinctOptions();
+
+      // apply client-side column substring filters to the loaded page
+      this.applyClientFilters();
+
+      // table rendered shortly — update scroll width
+      setTimeout(() => this.updateScrollWidth());
     });
   }
 
@@ -116,8 +233,8 @@ export class CrudTable implements OnInit {
 
   get itemsRange() {
     const start = this.currentPageIndex * this.pageSize + 1;
-    const end = start + this.data.length - 1;
-    return this.data.length > 0 ? `${start}-${end}` : '0';
+    const end = start + this.filteredData.length - 1;
+    return this.filteredData.length > 0 ? `${start}-${end}` : '0';
   }
 
   resetPagination() {
@@ -126,7 +243,7 @@ export class CrudTable implements OnInit {
   }
 
   /* ===========================
-   * FILTER & SEARCH
+   * FILTERS (server) vs SEARCH (client)
    * =========================== */
   applyFilters() {
     this.resetPagination();
@@ -138,26 +255,44 @@ export class CrudTable implements OnInit {
     this.columnSearches = {};
     this.dateFromValue = null;
     this.dateToValue = null;
-    this.applyFilters();
+
+    this.applyClientFilters();
+    this.resetPagination();
+    this.load();
   }
 
-  onColumnSearchChange(field: string, value: string) {
-    if (value && value.trim() !== '') {
-      this.columnSearches[field] = value;
-      this.filters[field] = value;
+  onColumnSearchChange(field: string, value: string | null | undefined) {
+    if (value && value.toString().trim() !== '') {
+      this.columnSearches[field] = value.toString().toLowerCase();
     } else {
       delete this.columnSearches[field];
-      delete this.filters[field];
     }
-    this.applyFilters();
+    this.searchSubject.next();
   }
 
   getColumnSearchValue(field: string): string {
     return this.columnSearches[field] || '';
   }
 
+  applyClientFilters() {
+    const searches = Object.entries(this.columnSearches || {});
+
+    if (searches.length === 0) {
+      this.filteredData = [...this.data];
+      return;
+    }
+
+    this.filteredData = this.data.filter(row =>
+      searches.every(([field, search]) => {
+        const cell = row?.[field];
+        if (cell === null || cell === undefined) return false;
+        return String(cell).toLowerCase().includes(search);
+      })
+    );
+  }
+
   /* ===========================
-   * DISTINCT DROPDOWN OPTIONS
+   * DISTINCT DROPDOWN OPTIONS (page-limited)
    * =========================== */
   buildDistinctOptions() {
     this.distinctOptions = {};
@@ -171,6 +306,9 @@ export class CrudTable implements OnInit {
         this.distinctOptions[col.field] = Array.from(new Set(values.map(v => String(v))));
       }
     });
+
+    // distinct options change might affect width
+    setTimeout(() => this.updateScrollWidth());
   }
 
   getDistinctOptionsForColumn(field: string): string[] {
@@ -210,11 +348,10 @@ export class CrudTable implements OnInit {
     this.config.columns.forEach(col => {
       if (col.defaultValue !== undefined) {
         this.newRow![col.field] =
-          typeof col.defaultValue === 'function'
-            ? col.defaultValue()
-            : col.defaultValue;
+          typeof col.defaultValue === 'function' ? col.defaultValue() : col.defaultValue;
       }
     });
+    setTimeout(() => this.updateScrollWidth());
   }
 
   saveNew() {
@@ -224,11 +361,14 @@ export class CrudTable implements OnInit {
       this.newRow = null;
       this.resetPagination();
       this.load();
+      // update width after change
+      setTimeout(() => this.updateScrollWidth());
     });
   }
 
   cancelNew() {
     this.newRow = null;
+    setTimeout(() => this.updateScrollWidth());
   }
 
   /* ===========================
@@ -237,22 +377,24 @@ export class CrudTable implements OnInit {
   startEdit(row: any) {
     this.editingRowOriginal = row;
     this.editingRow = { ...row };
+    setTimeout(() => this.updateScrollWidth());
   }
 
   saveEdit(row: any) {
     if (!this.editingRow) return;
 
-    this.crud.update(this.config.resource, row.id, this.editingRow)
-      .subscribe(() => {
-        this.editingRow = null;
-        this.editingRowOriginal = null;
-        this.load();
-      });
+    this.crud.update(this.config.resource, row.id, this.editingRow).subscribe(() => {
+      this.editingRow = null;
+      this.editingRowOriginal = null;
+      this.load();
+      setTimeout(() => this.updateScrollWidth());
+    });
   }
 
   cancelEdit() {
     this.editingRow = null;
     this.editingRowOriginal = null;
+    setTimeout(() => this.updateScrollWidth());
   }
 
   /* ===========================
@@ -273,26 +415,14 @@ export class CrudTable implements OnInit {
     this.crud.delete(this.config.resource, row.id).subscribe(() => {
       this.resetPagination();
       this.load();
+      setTimeout(() => this.updateScrollWidth());
     });
   }
 
   cancelDelete() {
     this.showDeleteConfirmation = false;
     this.deleteTargetRow = null;
-  }
-
-  getDeleteItemLabel(): string {
-    if (!this.deleteTargetRow) return '';
-    
-    // Find the best field to display (name, title, email, etc.)
-    const displayFields = ['name', 'title', 'email', 'label', 'description'];
-    for (const field of displayFields) {
-      if (this.deleteTargetRow[field]) {
-        return String(this.deleteTargetRow[field]).substring(0, 50);
-      }
-    }
-    
-    return `Record ID: ${this.deleteTargetRow.id?.substring(0, 8)}...`;
+    setTimeout(() => this.updateScrollWidth());
   }
 
   /* ===========================
@@ -300,6 +430,7 @@ export class CrudTable implements OnInit {
    * =========================== */
   toggleReveal(row: any, field: string) {
     this.revealed[`${row.id}:${field}`] = !this.revealed[`${row.id}:${field}`];
+    setTimeout(() => this.updateScrollWidth());
   }
 
   isRevealed(row: any, field: string): boolean {
@@ -317,4 +448,3 @@ export class CrudTable implements OnInit {
     return this.newRow !== null;
   }
 }
-

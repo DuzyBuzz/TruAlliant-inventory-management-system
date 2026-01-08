@@ -5,7 +5,7 @@
     class="
       fixed top-0 left-0 right-0
       h-20 z-50
-      bg-[#3A1247] text-white
+      bg-[#FF6600] text-white
       shadow-lg
     "
   >
@@ -14,17 +14,17 @@
       <!-- LOGO + TITLE -->
       <div class="flex items-center gap-4">
         <img
-          src="assets/images/gegato-logo.jpg"
+          src="assets/images/trualiant-logo.jpg"
           alt="Gegato Abecia Logo"
-          class="w-12 h-12 object-cover"
+          class="w-12 h-12 object-cover" (click)="generateDummyData()"
         />
 
         <div class="leading-tight">
           <h1 class="text-lg font-bold tracking-wide">
-            Gegato Abecia
+            TruAlliant
           </h1>
           <p class="text-xs text-white/70">
-            Funeral & Crematory Services Management System
+            Inventory Management System
           </p>
         </div>
 
@@ -196,13 +196,10 @@
             Item Management
           </button>
           <button class="w-full text-left px-4 py-2 hover:bg-slate-100">
-            Stock IN
+            Item Request
           </button>
           <button class="w-full text-left px-4 py-2 hover:bg-slate-100">
-            Stock Movement
-          </button>
-          <button class="w-full text-left px-4 py-2 hover:bg-slate-100">
-            Write-Off
+            Item Movement
           </button>
           
         </div>

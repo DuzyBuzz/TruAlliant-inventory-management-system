@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterLink, RouterOutlet } from '@angular/router';
 import { AuthorityToCremateRemainsPrinting } from "../../../printing-forms/authority-to-cremate-remains-printing/authority-to-cremate-remains-printing";
 import { FuneralContractEntry } from "../../../entry-forms/funeral-contract-entry/funeral-contract-entry";
+import { DevSeedService } from '../../../services/dev-seed.service';
 
 @Component({
   selector: 'app-main-layout',
@@ -13,6 +14,29 @@ import { FuneralContractEntry } from "../../../entry-forms/funeral-contract-entr
 })
 export class MainLayout {
   showContractModal = false;
+  devSeedService: any;
+
+  isSeeding = false;
+
+  constructor(private router: Router, private devSeed: DevSeedService) {}
+  
+  async generateDummyData() {
+    if (this.isSeeding) return;
+
+    if (!confirm('Generate dummy data? DEV ONLY.')) return;
+
+    this.isSeeding = true;
+
+    try {
+      await this.devSeed.seedAll();
+      alert('Dummy data generated');
+    } catch (err) {
+      console.error(err);
+      alert('Seeding failed');
+    } finally {
+      this.isSeeding = false;
+    }
+  }
 
 
   openModal() {
@@ -32,7 +56,7 @@ export class MainLayout {
     role: 'Administrator'
   };
 
-  constructor(private router: Router) {}
+
 
   /** Toggle dropdown */
   toggleUserMenu(): void {

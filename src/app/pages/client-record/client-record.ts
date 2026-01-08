@@ -22,7 +22,7 @@ interface Record {
 
 @Component({
   selector: 'app-client-record',
-imports: [CommonModule, RouterModule, RouterLink, ColumnHeaderDirective, FilterMenuComponent, TableSearchComponent, FormsModule, AlertComponent],
+imports: [CommonModule, RouterModule, ColumnHeaderDirective, FilterMenuComponent, TableSearchComponent, FormsModule],
   templateUrl: './client-record.html',
   styleUrl: './client-record.scss',
 })
