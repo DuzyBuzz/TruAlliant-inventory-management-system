@@ -1,0 +1,337 @@
+<div class="crud-table-container bg-white rounded-xl shadow-lg border border-slate-200 flex flex-col h-full overflow-hidden">
+
+  <!-- HEADER -->
+  <div class="flex-none px-6 py-4 border-b border-slate-200 bg-gradient-to-r from-slate-50 to-slate-100 flex items-center justify-between">
+    <div>
+      <h2 class="text-xl font-bold text-slate-800">{{ config.title }}</h2>
+      <p class="text-xs text-slate-500 mt-1">{{ itemsRange }} items</p>
+    </div>
+
+    <button
+      *ngIf="config.allowCreate && !shouldShowNewRow()"
+      (click)="addNew()"
+      class="crud-btn-primary"
+    >
+      <span>+ New Record</span>
+    </button>
+  </div>
+
+  <!-- FILTER SECTION -->
+  <div class="flex-none border-b border-slate-200 bg-slate-50 px-6 py-4">
+    <div class="mb-4">
+      <h3 class="text-sm font-semibold text-slate-700 mb-3">Filters & Search</h3>
+      
+      <!-- Date Range Filter -->
+      <div *ngIf="config.enableDateFilter" class="mb-4 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-2">Date From</label>
+          <input
+            type="date"
+            [(ngModel)]="dateFromValue"
+            (change)="applyFilters()"
+            class="crud-input w-full"
+          />
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-slate-600 mb-2">Date To</label>
+          <input
+            type="date"
+            [(ngModel)]="dateToValue"
+            (change)="applyFilters()"
+            class="crud-input w-full"
+          />
+        </div>
+        <div class="flex items-end gap-2">
+          <button 
+            (click)="dateFromValue = null; dateToValue = null; applyFilters()"
+            class="crud-btn-secondary flex-1"
+          >
+            Clear Dates
+          </button>
+        </div>
+      </div>
+
+      <!-- Column Search -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mb-4 overflow-auto">
+        <ng-container *ngFor="let col of config.columns">
+          <div *ngIf="col.searchable" class="relative">
+            <label class="block text-xs font-medium text-slate-600 mb-2">Search {{ col.label }}</label>
+            
+            <!-- Select with distinct options (autocomplete with free entry) -->
+            <ng-container *ngIf="col.type === 'select' && col.distinct; else searchInput">
+              <input
+                type="text"
+                [attr.list]="'options-' + col.field"
+                [(ngModel)]="columnSearches[col.field]"
+                (input)="onColumnSearchChange(col.field, columnSearches[col.field])"
+                [placeholder]="'Search or enter ' + col.label"
+                class="crud-input w-full"
+              />
+              <datalist [id]="'options-' + col.field">
+                <option *ngFor="let opt of getDistinctOptionsForColumn(col.field)" [value]="opt"></option>
+              </datalist>
+            </ng-container>
+
+            <!-- Regular text input -->
+            <ng-template #searchInput>
+              <input
+                type="text"
+                [(ngModel)]="columnSearches[col.field]"
+                (keyup.enter)="applyFilters()"
+                (input)="onColumnSearchChange(col.field, columnSearches[col.field])"
+                [placeholder]="'Search ' + col.label"
+                class="crud-input w-full"
+              />
+            </ng-template>
+          </div>
+        </ng-container>
+      </div>
+
+      <!-- Filter Actions -->
+      <div class="flex gap-2">
+        <button (click)="applyFilters()" class="crud-btn-primary">
+          🔍 Search
+        </button>
+        <button (click)="clearFilters()" class="crud-btn-secondary">
+          ✕ Clear All Filters
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TABLE SECTION -->"
+  <div class="flex-1 overflow-auto">
+    <table class="min-w-full text-sm">
+
+      <thead class="sticky top-0 bg-slate-100 border-b border-slate-200 z-10">
+        <tr>
+          <th *ngFor="let col of config.columns"
+              class="px-4 py-3 text-left font-semibold text-slate-700 bg-slate-100 border-r border-slate-200 last:border-r-0 cursor-pointer hover:bg-slate-200 transition-colors"
+              (click)="col.sortable !== false && toggleSort(col.field)"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span>{{ col.label }}</span>
+              <span *ngIf="col.sortable !== false" class="text-xs text-slate-500">
+                {{ getSortIcon(col.field) }}
+              </span>
+            </div>
+          </th>
+<th
+  class="
+    px-4 py-3
+    text-right font-semibold text-slate-700
+    bg-slate-100
+    sticky right-0
+    w-[180px]
+    min-w-[180px]
+    
+  "
+>
+  Actions
+</th>
+
+        </tr>
+      </thead>
+
+      <tbody class="divide-y divide-slate-200">
+
+        <!-- NEW ROW FORM -->
+        <tr *ngIf="shouldShowNewRow()" class="bg-blue-50 hover:bg-blue-100 transition-colors">
+          <td *ngFor="let col of config.columns" class="px-4 py-3 border-r border-slate-200">
+            <ng-container *ngIf="col.type === 'hidden'; else newRowInput">
+              <span class="text-slate-500 text-sm">[Hidden field]</span>
+            </ng-container>
+
+            <ng-template #newRowInput>
+              <ng-container *ngIf="col.type === 'select' && col.distinct; else regularInput">
+                <input
+                  type="text"
+                  [attr.list]="'options-new-' + col.field"
+                  [(ngModel)]="newRow[col.field]"
+                  [placeholder]="'Select or enter ' + col.label"
+                  class="crud-input w-full"
+                />
+                <datalist [id]="'options-new-' + col.field">
+                  <option *ngFor="let opt of getDistinctOptionsForColumn(col.field)" [value]="opt"></option>
+                </datalist>
+              </ng-container>
+
+              <ng-template #regularInput>
+                <input
+                  [type]="col.type === 'date' ? 'date' : col.type === 'number' ? 'number' : 'text'"
+                  [(ngModel)]="newRow[col.field]"
+                  [placeholder]="col.label"
+                  class="crud-input w-full"
+                />
+              </ng-template>
+            </ng-template>
+          </td>
+          <td class="px-4 py-3 text-right space-x-2 sticky right-0 bg-blue-50">
+            <button (click)="saveNew()" class="crud-btn-success">
+              ✓ Save
+            </button>
+            <button (click)="cancelNew()" class="crud-btn-secondary">
+              ✕ Cancel
+            </button>
+          </td>
+        </tr>
+
+        <!-- DATA ROWS -->
+        <tr *ngFor="let row of data" class="hover:bg-slate-50 transition-colors border-b border-slate-200">
+
+          <td *ngFor="let col of config.columns" class="px-4 py-3 border-r border-slate-200">
+
+            <!-- EDIT MODE -->
+            <ng-container *ngIf="isEditing(row); else viewMode">
+              <ng-container *ngIf="col.type === 'hidden'; else editInput">
+                <span class="text-slate-500 text-sm">[Hidden field]</span>
+              </ng-container>
+
+              <ng-template #editInput>
+                <ng-container *ngIf="col.type === 'select' && col.distinct; else regularEditInput">
+                  <input
+                    type="text"
+                    [attr.list]="'options-edit-' + col.field"
+                    [(ngModel)]="editingRow[col.field]"
+                    [placeholder]="'Select or enter ' + col.label"
+                    class="crud-input w-full"
+                  />
+                  <datalist [id]="'options-edit-' + col.field">
+                    <option *ngFor="let opt of getDistinctOptionsForColumn(col.field)" [value]="opt"></option>
+                  </datalist>
+                </ng-container>
+
+                <ng-template #regularEditInput>
+                  <input
+                    [type]="col.type === 'date' ? 'date' : col.type === 'number' ? 'number' : 'text'"
+                    [(ngModel)]="editingRow[col.field]"
+                    class="crud-input w-full"
+                  />
+                </ng-template>
+              </ng-template>
+            </ng-container>
+
+            <!-- VIEW MODE -->
+            <ng-template #viewMode>
+              <ng-container *ngIf="col.type === 'hidden'; else normalView">
+                <div class="flex items-center gap-2">
+                  <span class="font-mono text-xs">
+                    {{ isRevealed(row, col.field) ? row[col.field] : '••••••••••' }}
+                  </span>
+                  <button
+                    *ngIf="col.toggleable"
+                    (click)="toggleReveal(row, col.field)"
+                    class="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                  >
+                    {{ isRevealed(row, col.field) ? '👁 Hide' : '👁 Show' }}
+                  </button>
+                </div>
+              </ng-container>
+
+              <ng-template #normalView>
+                <span class="text-slate-800">
+                  {{ row[col.field] || '—' }}
+                </span>
+              </ng-template>
+            </ng-template>
+
+          </td>
+
+          <!-- ACTION BUTTONS -->
+          <td class="px-4 py-3 text-right space-x-2 sticky right-0 bg-white">
+            <ng-container *ngIf="!isEditing(row); else editMode">
+              <!-- View Mode Actions -->
+              <button
+                *ngIf="config.allowEdit"
+                (click)="startEdit(row)"
+                class="crud-btn-edit "
+                title="Edit record"
+              >
+                Edit
+              </button>
+
+              <button
+                *ngIf="config.allowDelete"
+                (click)="openDeleteConfirmation(row)"
+                class="crud-btn-delete"
+                title="Delete record"
+              >
+                Delete
+              </button>
+            </ng-container>
+
+            <!-- Edit Mode Actions -->
+            <ng-template #editMode>
+              <button
+                (click)="saveEdit(row)"
+                class="crud-btn-success"
+                title="Save changes"
+              >
+                Save
+              </button>
+
+              <button
+                (click)="cancelEdit()"
+                class="crud-btn-secondary"
+                title="Discard changes"
+              >
+                Cancel
+              </button>
+            </ng-template>
+          </td>
+        </tr>
+
+        <!-- EMPTY STATE -->
+        <tr *ngIf="data.length === 0">
+          <td [colSpan]="config.columns.length + 1" class="px-4 py-8 text-center">
+            <div class="text-slate-500">
+              <p class="text-lg font-semibold mb-1">No records found</p>
+              <p class="text-sm">Try adjusting your filters or create a new record</p>
+            </div>
+          </td>
+        </tr>
+
+      </tbody>
+    </table>
+  </div>
+
+  <!-- PAGINATION FOOTER -->
+  <div class="flex-none px-6 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
+    <div class="text-sm text-slate-600">
+      <span class="font-medium">Page {{ pageNumber }}</span>
+      <span class="text-slate-400 mx-2">•</span>
+      <span class="text-slate-500">Showing {{ itemsRange }} rows</span>
+    </div>
+
+    <div class="flex gap-2">
+      <button
+        (click)="prevPage()"
+        [disabled]="currentPageIndex === 0"
+        class="crud-btn-pagination"
+        [class.opacity-50]="currentPageIndex === 0"
+        [class.cursor-not-allowed]="currentPageIndex === 0"
+      >
+        ← Previous
+      </button>
+
+      <button
+        (click)="nextPage()"
+        [disabled]="!hasNextPage"
+        class="crud-btn-pagination"
+        [class.opacity-50]="!hasNextPage"
+        [class.cursor-not-allowed]="!hasNextPage"
+      >
+        Next →
+      </button>
+    </div>
+  </div>
+
+</div>
+
+<!-- DELETE CONFIRMATION MODAL -->
+<app-delete-confirmation-modal
+  [isOpen]="showDeleteConfirmation"
+  [itemLabel]="getDeleteItemLabel()"
+  (confirmDelete)="confirmDelete()"
+  (cancelDelete)="cancelDelete()"
+></app-delete-confirmation-modal>
